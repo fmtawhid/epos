@@ -510,38 +510,6 @@
         ]
     },
 
-    "express_deals": {
-        "title": "Express Deals",
-        "icon": "la la-ticket",
-        "counters": ["pendingDealCount"], 
-        "menu_active": "admin.multi_express.deal*",
-        "submenu": [
-            {
-                "keyword": [
-                    "All Categories",
-                    "Category management"
-                ],
-                "title": "Categories",
-                "route_name": "admin.multi_express.category.index",
-                "menu_active": "admin.multi_express.category*"
-            },
-            {
-                "keyword": [
-                    "Pending Deal",
-                    "Express Deal",
-                    "Deal management",
-                    "Deal control",
-                    "Deal status",
-                    "Deal activity"
-                ],
-                "title": "Deals Management",
-                "route_name": "admin.multi_express.deal.index",
-                "menu_active": "admin.multi_express.deal.index",
-                "counter": "pendingDealCount"
-            }
-        ]
-    },
-
 
     "store_setting": {
         "header": "Settings",

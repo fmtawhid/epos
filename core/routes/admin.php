@@ -41,6 +41,31 @@ Route::namespace('Auth')->group(function () {
 });
 
 Route::middleware('admin')->group(function () {
+
+    Route::get('product/get-price', function (\Illuminate\Http\Request $request) {
+        $product = \App\Models\Product::with('productVariants')->find($request->product_id);
+        if (!$product) {
+            return response()->json(['sale_price' => 0, 'regular_price' => 0], 404);
+        }
+
+        $variant = null;
+        if ($request->variant_id) {
+            $variant = $product->productVariants->firstWhere('id', $request->variant_id);
+        }
+
+        $priceObj = method_exists($product, 'prices') ? $product->prices($variant) : null;
+
+        $salePrice = $priceObj->sale_price ?? 0;
+        $regularPrice = $priceObj->regular_price ?? 0;
+
+        return response()->json([
+            'sale_price'    => (float) $salePrice,
+            'regular_price' => (float) $regularPrice,
+        ]);
+    })->name('product.getPrice');
+
+
+
     // Admin User
     Route::controller(AdminUserController::class)->group(function () {
         Route::get('admins', 'index')->name('admins.index');
@@ -302,6 +327,9 @@ Route::middleware('admin')->group(function () {
 
         Route::post('return/{id}', 'return')->name('return');
         Route::post('delete/{id}', [OrderController::class, 'delete'])->name('delete');
+
+        Route::get('create', 'OrderController@createOrderForm')->name('create');
+        Route::post('store', 'OrderController@storeBulkOrder')->name('store');
     });
 
     // Deposit Gateway
@@ -621,41 +649,6 @@ Route::middleware('admin')->group(function () {
 
 
 
-use App\Http\Controllers\Admin\MultiExpressController;
-
-Route::prefix('multi-express')->middleware(['auth:admin'])->name('')->group(function() {
-
-    // Category
-    Route::get('/categories', [MultiExpressController::class,'categoryIndex'])->name('multi_express.category.index');
-    Route::get('/category/create', [MultiExpressController::class,'categoryCreate'])->name('multi_express.category.create');
-    Route::post('/category/save/{id?}', [MultiExpressController::class,'categorySave'])->name('multi_express.category.save');
-    Route::get('/category/edit/{id}', [MultiExpressController::class,'categoryEdit'])->name('multi_express.category.edit');
-    Route::delete('/category/delete/{id}', [MultiExpressController::class,'categoryDelete'])->name('multi_express.category.delete');
-
-    // Deal
-    Route::get('/deals', [MultiExpressController::class,'dealIndex'])->name('multi_express.deal.index');
-    Route::get('/deal/create', [MultiExpressController::class,'dealCreate'])->name('multi_express.deal.create');
-    Route::post('/deal/save/{id?}', [MultiExpressController::class,'dealSave'])->name('multi_express.deal.save');
-    Route::get('/deal/edit/{id}', [MultiExpressController::class,'dealEdit'])->name('multi_express.deal.edit');
-    Route::delete('/deal/delete/{id}', [MultiExpressController::class,'dealDelete'])->name('multi_express.deal.delete');
-    Route::get('/deals/{id}', [MultiExpressController::class, 'show'])->name('multi_express.deal.show');
-
-
-    Route::get('/deal/{deal_id}/orders', [MultiExpressController::class,'orderIndex'])->name('admin.multi_express.order.index');
-    Route::get('/deal/{deal_id}/order/{order_id}', [MultiExpressController::class,'orderShow'])->name('admin.multi_express.order.show');
-    Route::post('/deal/{deal_id}/order/{order_id}/status', [MultiExpressController::class,'orderStatusUpdate'])->name('admin.multi_express.order.status');
-    Route::delete('/deal/{deal_id}/order/{order_id}', [MultiExpressController::class,'orderDelete'])->name('admin.multi_express.order.delete');
-    
-    Route::get('admin/multi-express/order/{order}/payment', [MultiExpressController::class, 'showPaymentPage'])
-    ->name('admin.multi_express.order.payment.page');
-    Route::post('/order/payment/add', [MultiExpressController::class, 'addPayment'])->name('admin.multi_express.order.payment.add');
-    
-
-    // Multi Express Order Payments
-    Route::get('/payments', [MultiExpressController::class, 'paymentIndex'])->name('admin.multi_express.payments');
-
-
-});
 
 
 

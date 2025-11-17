@@ -11,23 +11,108 @@ use App\Models\UserNotification;
 use App\Rules\FileTypeValidate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
+use App\Models\Product;
+use App\Models\OrderDetail;
 
 class OrderController extends Controller
 {
+    // public function ordered(Request $request)
+    // {
+    //     /** -----------------------------------------------------------------
+    //      * 1.  Build a fresh query (NOT paginated yet)
+    //      * ----------------------------------------------------------------*/
+    //     $query = Order::isValidOrder();
+
+    //     /* status scope ---------------------------------------------------*/
+    //     if ($status = $request->get('status')) {
+    //         $query->$status();          // pending(), processing() … cod()
+    //     }
+
+    //     /* quick-date presets --------------------------------------------*/
+    //     switch ($request->get('date')) {
+    //         case 'today':
+    //             $query->whereDate('created_at', today());
+    //             break;
+    //         case 'yesterday':
+    //             $query->whereDate('created_at', today()->subDay());
+    //             break;
+    //         case 'last7':
+    //             $query->whereDate('created_at', '>=', today()->subDays(6));
+    //             break;
+    //         case 'last30':
+    //             $query->whereDate('created_at', '>=', today()->subDays(29));
+    //             break;
+    //     }
+
+    //     /* custom range ---------------------------------------------------*/
+    //     if ($request->filled(['start', 'end'])) {
+    //         $query->whereBetween('created_at', [
+    //             $request->start . ' 00:00:00',
+    //             $request->end   . ' 23:59:59'
+    //         ]);
+    //     }
+
+    //     /* keyword filters ------------------------------------------------*/
+    //     if ($request->order) {
+    //         $query->where('order_number', 'like', "%{$request->order}%");
+    //     }
+    //     if ($request->user) {
+    //         $query->whereHas(
+    //             'user',
+    //             fn($q) => $q->where('username', 'like', "%{$request->user}%")
+    //         );
+    //     }
+
+    //     /** -----------------------------------------------------------------
+    //      * 2.  Finish the query (searchable + relations) and paginate once
+    //      * ----------------------------------------------------------------*/
+    //     $orders = $query
+    //         ->searchable(['order_number', 'user:username'], false)
+    //         ->with([
+    //             'user',
+    //             'deposit',
+    //             'deposit.gateway',
+    //             'afterSaleDownloadableProducts:id,name,is_downloadable,delivery_type',
+    //         ])
+    //         ->orderByDesc('id')
+    //         ->paginate(getPaginate(5));
+
+    //     /** -----------------------------------------------------------------
+    //      * 3.  Return partial HTML for AJAX, full view otherwise
+    //      * ----------------------------------------------------------------*/
+    //     if ($request->ajax()) {
+    //         return view(
+    //             'admin.order.partials.order_table',
+    //             compact('orders')
+    //         )->render();
+    //     }
+
+    //     $statusesCount = $this->badgeCounts();
+
+    //     return view('admin.order.all', [
+    //         'orders'    => $orders,
+    //         'pageTitle' => 'All Orders',
+    //         'statusesCount' => $this->badgeCounts(),
+    //     ]);
+    // }
+
+   
     public function ordered(Request $request)
-    {
-        /** -----------------------------------------------------------------
-         * 1.  Build a fresh query (NOT paginated yet)
-         * ----------------------------------------------------------------*/
-        $query = Order::isValidOrder();
+{
+    $query = Order::query(); // fresh query, no unnecessary scopes for now
 
-        /* status scope ---------------------------------------------------*/
-        if ($status = $request->get('status')) {
-            $query->$status();          // pending(), processing() … cod()
+    // Status filter
+    if ($status = $request->get('status')) {
+        if (method_exists(Order::class, 'scope' . ucfirst($status))) {
+            $query->$status();
         }
+    }
 
-        /* quick-date presets --------------------------------------------*/
+    // Date filters
+    if ($request->get('date')) {
         switch ($request->get('date')) {
             case 'today':
                 $query->whereDate('created_at', today());
@@ -42,58 +127,43 @@ class OrderController extends Controller
                 $query->whereDate('created_at', '>=', today()->subDays(29));
                 break;
         }
+    }
 
-        /* custom range ---------------------------------------------------*/
-        if ($request->filled(['start', 'end'])) {
-            $query->whereBetween('created_at', [
-                $request->start . ' 00:00:00',
-                $request->end   . ' 23:59:59'
-            ]);
-        }
-
-        /* keyword filters ------------------------------------------------*/
-        if ($request->order) {
-            $query->where('order_number', 'like', "%{$request->order}%");
-        }
-        if ($request->user) {
-            $query->whereHas(
-                'user',
-                fn($q) => $q->where('username', 'like', "%{$request->user}%")
-            );
-        }
-
-        /** -----------------------------------------------------------------
-         * 2.  Finish the query (searchable + relations) and paginate once
-         * ----------------------------------------------------------------*/
-        $orders = $query
-            ->searchable(['order_number', 'user:username'], false)
-            ->with([
-                'user',
-                'deposit',
-                'deposit.gateway',
-                'afterSaleDownloadableProducts:id,name,is_downloadable,delivery_type',
-            ])
-            ->orderByDesc('id')
-            ->paginate(getPaginate(5));
-
-        /** -----------------------------------------------------------------
-         * 3.  Return partial HTML for AJAX, full view otherwise
-         * ----------------------------------------------------------------*/
-        if ($request->ajax()) {
-            return view(
-                'admin.order.partials.order_table',
-                compact('orders')
-            )->render();
-        }
-
-        $statusesCount = $this->badgeCounts();
-
-        return view('admin.order.all', [
-            'orders'    => $orders,
-            'pageTitle' => 'All Orders',
-            'statusesCount' => $this->badgeCounts(),
+    // Custom date range
+    if ($request->filled(['start', 'end'])) {
+        $query->whereBetween('created_at', [
+            $request->start . ' 00:00:00',
+            $request->end   . ' 23:59:59',
         ]);
     }
+
+    // Keyword search
+    if ($request->filled('order')) {
+        $query->where('order_number', 'like', "%{$request->order}%");
+    }
+    if ($request->filled('user')) {
+        $query->whereHas('user', fn($q) => $q->where('username', 'like', "%{$request->user}%"));
+    }
+
+    // Eager load relations
+    $query->with(['user', 'deposit', 'deposit.gateway', 'afterSaleDownloadableProducts']);
+
+    // Pagination (per page 5)
+    $orders = $query->orderByDesc('id')->paginate(10)->withQueryString();
+
+    // Return for AJAX or normal view
+    if ($request->ajax()) {
+        return view('admin.order.partials.order_table', compact('orders'))->render();
+    }
+
+    $statusesCount = $this->badgeCounts();
+
+    return view('admin.order.all', [
+        'orders'         => $orders,
+        'pageTitle'      => 'All Orders',
+        'statusesCount'  => $statusesCount,
+    ]);
+}
 
     private function badgeCounts(): array
     {
@@ -474,5 +544,97 @@ class OrderController extends Controller
         $notify[] = ['success', 'Order deleted successfully'];
         return back()->withNotify($notify);
     }
+
+
+    // Pos 
+    public function createOrderForm()
+    {
+        $pageTitle = 'Create New Order';
+        $products = \App\Models\Product::get();
+        $users = \App\Models\User::where('status', Status::ENABLE)->get();
+        
+        return view('admin.order.create', compact('pageTitle', 'products', 'users'));
+    }
+
+    /**
+     * Store bulk order from admin
+     */
+    public function storeBulkOrder(Request $request)
+    {
+        $validated = $request->validate([
+            'user_id'       => 'nullable|exists:users,id',
+            'guest_email'   => 'required_without:user_id|email|nullable',
+            'items'         => 'required|array|min:1',
+            'items.*.product_id'      => 'required|exists:products,id',
+            'items.*.quantity'        => 'required|integer|gt:0',
+            'items.*.variant_id'      => 'nullable|exists:product_variants,id',
+        ]);
+
+        try {
+            DB::beginTransaction();
+
+            // create order but don't commit totals yet
+            $order = new Order();
+            $order->user_id = $request->user_id ?? null;
+            $order->guest_email = $request->guest_email ?? null;
+            $orderCount = Order::count() + 1;
+            $order->order_number = 'OID-POS-' . str_pad($orderCount, 5, '0', STR_PAD_LEFT);
+            $order->status = Status::ORDER_PENDING;
+            $order->payment_status = Status::PAYMENT_PENDING;
+            $order->subtotal = 0;
+            $order->total_amount = 0;
+            $order->save();
+
+            $totalAmount = 0;
+
+            foreach ($validated['items'] as $item) {
+                $product = Product::findOrFail($item['product_id']);
+                $variant = null;
+                if (!empty($item['variant_id'])) {
+                    $variant = $product->productVariants()->find($item['variant_id']);
+                }
+
+                $price = (float) ($product->prices($variant)->regular_price ?? 0);
+                if ($price <= 0) {
+                    throw ValidationException::withMessages(["items" => "Product {$product->name} has no valid price"]);
+                }
+
+                $orderDetail = new OrderDetail();
+                $orderDetail->order_id = $order->id;
+                $orderDetail->product_id = $item['product_id'];
+                $orderDetail->product_variant_id = $variant ? $variant->id : 0;
+                $orderDetail->quantity = $item['quantity'];
+                $orderDetail->price = $price;
+                $orderDetail->discount = 0;
+                $orderDetail->save();
+
+                $totalAmount += ($price * $item['quantity']);
+
+                // update stock
+                if ($variant && $variant->track_inventory) {
+                    $variant->in_stock -= $item['quantity'];
+                    $variant->save();
+                } elseif ($product->track_inventory) {
+                    $product->in_stock -= $item['quantity'];
+                    $product->save();
+                }
+            }
+
+            // update order totals only after all details saved
+            $order->subtotal = $totalAmount;
+            $order->total_amount = $totalAmount; // add shipping/tax later if needed
+            $order->save();
+
+            DB::commit();
+
+            $notify[] = ['success', 'Order created successfully with Order #' . $order->order_number];
+            return redirect()->route('admin.order.index')->withNotify($notify);
+
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error("Error creating bulk order: " . $e->getMessage());
+            $notify[] = ['error', 'Failed to create order: ' . $e->getMessage()];
+            return back()->withNotify($notify)->withInput();
+        }
+    }
 }
- 

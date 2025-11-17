@@ -134,30 +134,6 @@
             "description": "textarea-nic"
         }
     },
-   
-  
-
-
-  "multiexpress": {
-    "page": "home",
-    "builder": true,
-    "name": "Multiexpress Deal Section",
-    "content": {
-      "heading": "text",
-      "subheading": "text",
-      "button_text": "text",
-      "button_link": "url",
-      "selected_deals": {
-        "type": "select",
-        "label": "Select Deals",
-        "multiple": true,
-        "options_source": "MultiExpressDeal",
-        "option_value": "id",
-        "option_label": "title",
-        "default": []
-      }
-    }
-  },
 
 
 
